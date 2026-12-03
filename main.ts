@@ -82,7 +82,12 @@ function probeImage(bytes: Uint8Array): Probe {
   return probe;
 }
 
-const image = readFileSync(SOURCE_PATH);
+let image: Buffer;
+try {
+  image = readFileSync(SOURCE_PATH);
+} catch {
+  die("entry.png is missing or unreadable next to main.ts");
+}
 const probe = probeImage(image);
 
 const outDir = resolve(process.env.MAKEFUN_OUTPUT_DIR || "output");
@@ -95,6 +100,19 @@ const digest = createHash("sha256").update(image).digest("hex");
 if (!placed.equals(image)) die("placed copy is not byte-identical");
 if (createHash("sha256").update(placed).digest("hex") !== digest) {
   die("placed copy hash does not match entry.png");
+}
+// Re-validate the file that was actually delivered: a write that silently
+// truncated or corrupted the copy must fail here, not reach the judge.
+const placedProbe = probeImage(placed);
+if (
+  placedProbe.kind !== probe.kind ||
+  placedProbe.width !== probe.width ||
+  placedProbe.height !== probe.height
+) {
+  die(
+    `placed copy probes as ${placedProbe.kind} ${placedProbe.width}x${placedProbe.height}, ` +
+      `not ${probe.kind} ${probe.width}x${probe.height}`,
+  );
 }
 
 console.log(
